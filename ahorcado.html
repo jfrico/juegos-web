@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Ahorcado</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 1.2rem;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      color: #e94560;
+      letter-spacing: 3px;
+    }
+
+    /* Hangman SVG drawing */
+    #gallows {
+      background: #16213e;
+      border-radius: 16px;
+      padding: 1rem;
+    }
+
+    .part { transition: opacity 0.3s; }
+    .part.hidden { opacity: 0; }
+
+    /* Word display */
+    #word-display {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .letter-slot {
+      width: 32px;
+      height: 40px;
+      border-bottom: 3px solid #a8dadc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: #a8dadc;
+      text-transform: uppercase;
+    }
+
+    /* Keyboard */
+    #keyboard {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: 420px;
+      justify-content: center;
+    }
+
+    .key {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      border: none;
+      background: #0f3460;
+      color: #eee;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      text-transform: uppercase;
+    }
+
+    .key:hover:not(:disabled) {
+      background: #e94560;
+      transform: scale(1.1);
+    }
+
+    .key:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .key.correct { background: #2a9d8f; opacity: 0.6; }
+    .key.wrong   { background: #e94560; opacity: 0.4; }
+
+    /* Status */
+    #status {
+      font-size: 1.3rem;
+      color: #a8dadc;
+      min-height: 1.5em;
+      text-align: center;
+    }
+
+    #errores {
+      font-size: 0.95rem;
+      color: #888;
+    }
+
+    /* Hint */
+    #pista {
+      font-size: 0.95rem;
+      color: #f4a261;
+      font-style: italic;
+    }
+
+    /* Restart */
+    #restart {
+      padding: 0.6rem 2rem;
+      font-size: 1rem;
+      border: 2px solid #e94560;
+      background: transparent;
+      color: #e94560;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    #restart:hover {
+      background: #e94560;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>El Ahorcado</h1>
+
+  <svg id="gallows" width="180" height="200" viewBox="0 0 180 200">
+    <!-- Static structure -->
+    <line x1="20" y1="190" x2="160" y2="190" stroke="#a8dadc" stroke-width="4" stroke-linecap="round"/>
+    <line x1="60" y1="190" x2="60" y2="20"  stroke="#a8dadc" stroke-width="4" stroke-linecap="round"/>
+    <line x1="60" y1="20"  x2="110" y2="20" stroke="#a8dadc" stroke-width="4" stroke-linecap="round"/>
+    <line x1="110" y1="20" x2="110" y2="45" stroke="#a8dadc" stroke-width="4" stroke-linecap="round"/>
+    <!-- Body parts (hidden until wrong guess) -->
+    <circle id="p0" class="part hidden" cx="110" cy="60" r="15" stroke="#e94560" stroke-width="3" fill="none"/>
+    <line   id="p1" class="part hidden" x1="110" y1="75" x2="110" y2="125" stroke="#e94560" stroke-width="3" stroke-linecap="round"/>
+    <line   id="p2" class="part hidden" x1="110" y1="90" x2="85"  y2="110" stroke="#e94560" stroke-width="3" stroke-linecap="round"/>
+    <line   id="p3" class="part hidden" x1="110" y1="90" x2="135" y2="110" stroke="#e94560" stroke-width="3" stroke-linecap="round"/>
+    <line   id="p4" class="part hidden" x1="110" y1="125" x2="90"  y2="155" stroke="#e94560" stroke-width="3" stroke-linecap="round"/>
+    <line   id="p5" class="part hidden" x1="110" y1="125" x2="130" y2="155" stroke="#e94560" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+
+  <div id="pista"></div>
+  <div id="word-display"></div>
+  <div id="errores">Errores: 0 / 6</div>
+  <div id="status"></div>
+  <div id="keyboard"></div>
+  <button id="restart">Nueva palabra</button>
+
+  <script>
+    const palabras = [
+      { palabra: "javascript", pista: "Lenguaje de programación web" },
+      { palabra: "ahorcado",   pista: "El juego que estás jugando" },
+      { palabra: "computadora",pista: "Máquina electrónica" },
+      { palabra: "programador",pista: "Persona que escribe código" },
+      { palabra: "teclado",    pista: "Periférico de entrada" },
+      { palabra: "pantalla",   pista: "Dispositivo de salida visual" },
+      { palabra: "internet",   pista: "Red global de redes" },
+      { palabra: "algoritmo",  pista: "Secuencia de pasos para resolver un problema" },
+      { palabra: "variable",   pista: "Contenedor de datos en programación" },
+      { palabra: "funcion",    pista: "Bloque de código reutilizable" },
+      { palabra: "chocolate",  pista: "Dulce hecho de cacao" },
+      { palabra: "mariposa",   pista: "Insecto con alas coloridas" },
+      { palabra: "aventura",   pista: "Experiencia emocionante" },
+      { palabra: "universo",   pista: "Todo lo que existe" },
+      { palabra: "oceano",     pista: "Gran masa de agua salada" },
+      { palabra: "dragon",     pista: "Criatura mítica que escupe fuego" },
+      { palabra: "telefono",   pista: "Dispositivo de comunicación" },
+      { palabra: "elefante",   pista: "El animal terrestre más grande" },
+      { palabra: "musica",     pista: "Arte de combinar sonidos" },
+      { palabra: "pelicula",   pista: "Obra cinematográfica" },
+    ];
+
+    const LETRAS = 'abcdefghijklmnopqrstuvwxyz'.split('').filter(l => l !== 'w' && l !== 'k');
+    const MAX_ERRORES = 6;
+
+    let palabra, pista, adivinadas, errores, terminado;
+
+    const wordDisplay  = document.getElementById('word-display');
+    const keyboard     = document.getElementById('keyboard');
+    const statusEl     = document.getElementById('status');
+    const erroresEl    = document.getElementById('errores');
+    const pistaEl      = document.getElementById('pista');
+    const restartBtn   = document.getElementById('restart');
+    const partes       = Array.from({ length: 6 }, (_, i) => document.getElementById(`p${i}`));
+
+    function iniciar() {
+      const item = palabras[Math.floor(Math.random() * palabras.length)];
+      palabra    = item.palabra;
+      pista      = item.pista;
+      adivinadas = new Set();
+      errores    = 0;
+      terminado  = false;
+
+      pistaEl.textContent = `Pista: ${pista}`;
+      statusEl.textContent = '';
+      erroresEl.textContent = `Errores: 0 / ${MAX_ERRORES}`;
+
+      partes.forEach(p => p.classList.add('hidden'));
+      renderWord();
+      renderKeyboard();
+    }
+
+    function renderWord() {
+      wordDisplay.innerHTML = '';
+      for (const letra of palabra) {
+        const slot = document.createElement('div');
+        slot.className = 'letter-slot';
+        slot.textContent = adivinadas.has(letra) ? letra : '';
+        wordDisplay.appendChild(slot);
+      }
+    }
+
+    function renderKeyboard() {
+      keyboard.innerHTML = '';
+      for (const letra of LETRAS) {
+        const btn = document.createElement('button');
+        btn.className = 'key';
+        btn.textContent = letra;
+        btn.addEventListener('click', () => adivinar(letra));
+        keyboard.appendChild(btn);
+      }
+    }
+
+    function adivinar(letra) {
+      if (terminado || adivinadas.has(letra)) return;
+      adivinadas.add(letra);
+
+      const btn = [...keyboard.querySelectorAll('.key')].find(b => b.textContent === letra);
+
+      if (palabra.includes(letra)) {
+        btn.classList.add('correct');
+        btn.disabled = true;
+        renderWord();
+        if ([...palabra].every(l => adivinadas.has(l))) {
+          statusEl.textContent = '🎉 ¡Ganaste!';
+          terminado = true;
+          disableAll();
+        }
+      } else {
+        btn.classList.add('wrong');
+        btn.disabled = true;
+        partes[errores].classList.remove('hidden');
+        errores++;
+        erroresEl.textContent = `Errores: ${errores} / ${MAX_ERRORES}`;
+        if (errores === MAX_ERRORES) {
+          statusEl.textContent = `💀 Perdiste. La palabra era: ${palabra.toUpperCase()}`;
+          terminado = true;
+          disableAll();
+          // Reveal full word
+          [...wordDisplay.children].forEach((slot, i) => {
+            slot.textContent = palabra[i];
+            if (!adivinadas.has(palabra[i])) slot.style.color = '#e94560';
+          });
+        }
+      }
+    }
+
+    function disableAll() {
+      keyboard.querySelectorAll('.key').forEach(b => b.disabled = true);
+    }
+
+    // Physical keyboard support
+    document.addEventListener('keydown', e => {
+      const letra = e.key.toLowerCase();
+      if (LETRAS.includes(letra)) adivinar(letra);
+    });
+
+    restartBtn.addEventListener('click', iniciar);
+    iniciar();
+  </script>
+</body>
+</html>
